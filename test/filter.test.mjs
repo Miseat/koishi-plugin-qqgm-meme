@@ -128,6 +128,32 @@ test('用户明确要表情包：有标记时跳过概率', async () => {
   assert.equal(session.sent.length, 1);
 });
 
+test('candidates 模式：编号直接命中，正文去掉标记', async () => {
+  const session = makeSession();
+  const { filter, afterReply } = makeFilter({ selectionMode: 'candidates' });
+  const out = await filter('行\n[表情: M0002]', { session, groupId: '1103369527' });
+  assert.equal(out, '行');
+  await afterReply({ session, groupId: '1103369527', mode: 'reply', text: '行' });
+  assert.equal(session.sent.length, 1);
+  assert.equal(session.sent[0].type, 'img');
+});
+
+test('description 模式：按 gist 描述兜底', async () => {
+  const session = makeSession();
+  const { filter } = makeFilter({ selectionMode: 'description' });
+  const out = await filter('嗯 [表情: 气到不想理你]', { session, groupId: '1103369527' });
+  assert.equal(out, '嗯');
+  assert.equal(session.sent.length, 0, '有正文时应等 afterReply');
+});
+
+test('candidates 模式：非编号描述不再兜底', async () => {
+  const session = makeSession();
+  const { filter } = makeFilter({ selectionMode: 'candidates' });
+  const out = await filter('嗯 [表情: 气到不想理你]', { session, groupId: '1103369527' });
+  assert.equal(out, '嗯');
+  assert.equal(session.sent.length, 0);
+});
+
 test('普通回复仍然受概率限制', async () => {
   const session = makeSession({ content: '今天好累' });
   const { filter, afterReply } = makeFilter({ memeProbability: 0 });

@@ -2,6 +2,13 @@
 
 本文件记录所有值得注意的变更。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 1.1.1
+
+### 改进
+
+- 候选检索优先使用 SDK v1 的 `hookCtx.current.text`（主插件 >= 1.5.0），
+  不再从 `session.content` 里重新剥 HTML/CQ；旧主插件下自动回退。
+
 ## 1.1.0
 
 ### 新增

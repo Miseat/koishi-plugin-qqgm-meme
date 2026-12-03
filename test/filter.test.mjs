@@ -62,13 +62,13 @@ test('只有标记时直接发图并返回 null', async () => {
   assert.equal(session.sent[0].type, 'img');
 });
 
-test('概率未命中：只删标记，不发图', async () => {
+test('模型动作标记不受普通概率限制', async () => {
   const session = makeSession();
   const { filter, afterReply } = makeFilter({ memeProbability: 0 });
   const out = await filter('哈哈 [表情: 开心]', { session, groupId: '1103369527' });
   assert.equal(out, '哈哈');
   await afterReply({ session, groupId: '1103369527', mode: 'reply', text: '哈哈' });
-  assert.equal(session.sent.length, 0);
+  assert.equal(session.sent.length, 1);
 });
 
 test('匹配不到情绪：只删标记，不发图', async () => {
@@ -109,14 +109,13 @@ test('没有标记时原样返回', async () => {
   assert.equal(session.sent.length, 0);
 });
 
-test('用户明确要表情包：没有标记也发', async () => {
+test('用户请求本身不直接发图，等待模型动作标记', async () => {
   const session = makeSession({ content: '来个表情包' });
   const { filter, afterReply } = makeFilter({ memeProbability: 0 });
   const out = await filter('行', { session, groupId: '1103369527' });
   assert.equal(out, '行');
   await afterReply({ session, groupId: '1103369527', mode: 'reply', text: '行' });
-  assert.equal(session.sent.length, 1);
-  assert.equal(session.sent[0].type, 'img');
+  assert.equal(session.sent.length, 0);
 });
 
 test('用户明确要表情包：有标记时跳过概率', async () => {
@@ -131,7 +130,7 @@ test('用户明确要表情包：有标记时跳过概率', async () => {
 test('普通回复仍然受概率限制', async () => {
   const session = makeSession({ content: '今天好累' });
   const { filter, afterReply } = makeFilter({ memeProbability: 0 });
-  const out = await filter('那就早点睡 [表情: 开心]', { session, groupId: '1103369527' });
+  const out = await filter('那就早点睡', { session, groupId: '1103369527' });
   assert.equal(out, '那就早点睡');
   await afterReply({ session, groupId: '1103369527', mode: 'reply', text: '那就早点睡' });
   assert.equal(session.sent.length, 0);

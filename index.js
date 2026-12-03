@@ -93,16 +93,45 @@ function apply(ctx, config) {
     if (config.debug) logger.info(`[debug] root=${root} 情绪=${[...pack.tags.keys()].join(',')}`);
   };
 
+  /** 已挂载的 hooks 实例；主插件 reload 会换新实例，需要据此重新挂载 */
+  let mountedHooks = null;
+
+  const unmount = () => {
+    for (const off of offs) {
+      try {
+        off();
+      } catch { /* 忽略 */ }
+    }
+    offs.length = 0;
+    mounted = false;
+    mountedHooks = null;
+  };
+
+  const attach = (hooks) => {
+    mounted = true;
+    mountedHooks = hooks;
+    mount(hooks);
+    return true;
+  };
+
   const tryMount = () => {
-    if (mounted) return true;
+    if (mounted) {
+      // 主插件 reload 会新建 AiHookRegistry，旧注册全部失效，这里检测并重挂
+      const current = findHooks();
+      if (current && current !== mountedHooks) {
+        logger.info('[meme] 检测到 qqgmAiHooks 已更换（主插件重载），重新挂载');
+        unmount();
+        return attach(current);
+      }
+      return true;
+    }
     const hooks = findHooks();
     if (!hooks || typeof hooks.registerPromptSection !== 'function') return false;
     if (typeof hooks.registerAfterReply !== 'function') {
       logger.warn('当前 qqgmAiHooks 不支持 registerAfterReply（需要主插件 >= 1.2.5），表情包插件不启用');
       return false;
     }
-    mount(hooks);
-    return true;
+    return attach(hooks);
   };
 
   if (!tryMount()) {
@@ -116,14 +145,20 @@ function apply(ctx, config) {
     });
   }
 
-  ctx.on('dispose', () => {
-    for (const off of offs) {
-      try {
-        off();
-      } catch { /* 忽略 */ }
+  // 兜底巡检：主插件 reload 不会通知子插件，定期确认实例没被换掉
+  const watchTimer = setInterval(() => {
+    if (!mounted) return;
+    try {
+      tryMount();
+    } catch (error) {
+      logger.warn(`[meme] 巡检失败：${String(error)}`);
     }
-    offs.length = 0;
-    mounted = false;
+  }, 5000);
+  if (watchTimer.unref) watchTimer.unref();
+
+  ctx.on('dispose', () => {
+    clearInterval(watchTimer);
+    unmount();
   });
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "@nestim/koishi-plugin-qqgm-meme",
-  "version": "1.0.1",
+  "version": "1.2.0",
   "description": "Koishi 表情包插件（依附 @nestim/koishi-plugin-qq-group-manager）：AI 用 [表情: 情绪] 表达想发哪类图，按概率从本地图库抽一张补在文字后面。",
   "main": "index.js",
   "files": [

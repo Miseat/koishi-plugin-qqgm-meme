@@ -1,6 +1,6 @@
 {
   "name": "@nestim/koishi-plugin-qqgm-meme",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Koishi 表情包插件（依附 @nestim/koishi-plugin-qq-group-manager）：按 catalog 编号/标签/gist 语义选图，支持候选、描述、复合三种模式；由模型输出 [表情: ...] 动作标记后补图。",
   "main": "index.js",
   "files": [

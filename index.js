@@ -22,6 +22,8 @@ const name = 'qqgm-meme';
 const inject = [];
 
 const Config = Schema.object({
+  enabled: Schema.boolean().default(true)
+    .description('总开关；关闭后不注入表情提示词，也不追加图片。'),
   memeRoot: Schema.string().default('data/memes')
     .description('表情包根目录（相对 Koishi baseDir）；每个子目录是一个图库，含 memes.json 与图片。'),
   memeProbability: Schema.number().min(0).max(1).step(0.01).default(0.3)
@@ -44,6 +46,10 @@ const Config = Schema.object({
 
 function apply(ctx, config) {
   const logger = ctx.logger('qqgm-meme');
+  if (config.enabled === false) {
+    logger.info('已在配置中关闭，跳过表情包挂载');
+    return;
+  }
   const root = path.resolve(ctx.baseDir || process.cwd(), String(config.memeRoot || 'data/memes'));
 
   let pack;

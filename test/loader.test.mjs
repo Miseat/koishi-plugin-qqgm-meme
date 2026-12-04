@@ -53,11 +53,34 @@ test('匹配不到返回 null', () => {
   assert.equal(pickMeme(pack, ''), null);
 });
 
-test('提示词只列情绪和数量，不列全部 caption', () => {
-  const text = buildPrompt(loadPacks(PACK));
+test('加载 catalog：编号/标签/gist 挂到图片上', () => {
+  const pack = loadPacks(PACK);
+  assert.equal(pack.catalog.count, 2);
+  assert.equal(pack.byId.size, 2);
+  const first = pack.byId.get('M0001');
+  assert.ok(first);
+  assert.equal(first.gist, '尾巴翘上天，觉得自己赢了');
+  assert.equal(first.meme.id, 'M0001');
+  assert.deepEqual(first.tags, ['得意', '好耶']);
+});
+
+test('提示词按模式给出候选，不列全部 caption', () => {
+  const pack = loadPacks(PACK);
+  const text = buildPrompt(pack, { selectionMode: 'candidates', candidateCount: 3 }, {
+    session: { content: '好耶' },
+  });
   assert.match(text, /【表情包能力】/);
-  assert.match(text, /\[表情: 情绪\]/);
-  assert.match(text, /happy（开心\/高兴/);
-  assert.match(text, /× 1/);
+  assert.match(text, /\[表情: M0042\]/);
+  assert.match(text, /【表情候选】/);
+  assert.match(text, /M0001/);
   assert.doesNotMatch(text, /气鼓鼓叉腰/);
+});
+
+test('描述模式不注入候选，只要求标签+短句', () => {
+  const pack = loadPacks(PACK);
+  const text = buildPrompt(pack, { selectionMode: 'description' }, {
+    session: { content: '好耶' },
+  });
+  assert.doesNotMatch(text, /【表情候选】/);
+  assert.match(text, /标签1,标签2/);
 });

@@ -22,10 +22,22 @@ const name = 'qqgm-meme';
 const inject = [];
 
 const Config = Schema.object({
+  enabled: Schema.boolean().default(true)
+    .description('总开关；关闭后不注入表情提示词，也不追加图片。'),
   memeRoot: Schema.string().default('data/memes')
     .description('表情包根目录（相对 Koishi baseDir）；每个子目录是一个图库，含 memes.json 与图片。'),
   memeProbability: Schema.number().min(0).max(1).step(0.01).default(0.3)
     .description('文字回复后追加表情包的概率（0~1，完全随机）。'),
+  selectionMode: Schema.union([
+    Schema.const('hybrid').description('复合：优先从候选选编号，描述兜底'),
+    Schema.const('candidates').description('候选：只从 Top3 候选里选编号'),
+    Schema.const('description').description('描述：不提供候选，AI 写两个标签+一句短句'),
+  ]).default('hybrid')
+    .description('表情选择模式（复合/候选/描述，类似迪迦的三种形态）。'),
+  candidateCount: Schema.natural().min(1).max(5).default(3)
+    .description('候选模式下给模型看几张候选（默认 3）。'),
+  minScore: Schema.number().min(0).max(10).step(0.1).default(1.2)
+    .description('描述兜底的最低匹配分；低于这个分宁可不发。'),
   allowDirect: Schema.boolean().default(true)
     .description('私聊是否允许发表情包。'),
   allowedGroups: Schema.array(String).role('table').default([])
@@ -44,6 +56,10 @@ const Config = Schema.object({
 
 function apply(ctx, config) {
   const logger = ctx.logger('qqgm-meme');
+  if (config.enabled === false) {
+    logger.info('已在配置中关闭，跳过表情包挂载');
+    return;
+  }
   const root = path.resolve(ctx.baseDir || process.cwd(), String(config.memeRoot || 'data/memes'));
 
   let pack;
@@ -79,30 +95,60 @@ function apply(ctx, config) {
 
   const mount = (hooks) => {
     mounted = true;
-    const prompt = buildPrompt(pack);
     const { filter, afterReply } = createFilter(pack, config, logger);
 
-    offs.push(hooks.registerPromptSection(() => prompt));
+    offs.push(hooks.registerPromptSection((hookCtx) => buildPrompt(pack, config, hookCtx)));
     offs.push(hooks.registerOutputFilter(filter));
     offs.push(hooks.registerAfterReply(afterReply));
 
+    for (const warning of (pack.catalog && pack.catalog.warnings) || []) logger.warn(`[catalog] ${warning}`);
     const total = pack.memes.length;
     const packs = pack.packs.map((item) => `${item.name}(${item.count})`).join('、');
     logger.info(`已加载表情包 ${pack.packs.length} 个图库 / ${total} 张：${packs}`);
-    logger.info(`[meme] 追加概率=${config.memeProbability}，间隔=${config.minIntervalSeconds}s，每小时上限=${config.maxPerHour}，去重窗口=${config.recentLimit ?? 8}`);
+    logger.info(`[meme] 目录 ${pack.catalog && pack.catalog.file ? `${pack.catalog.count} 条` : '未启用（退回标签模式）'}`);
+    logger.info(`[meme] 模式=${config.selectionMode || 'hybrid'} 候选=${config.candidateCount || 3} 追加概率=${config.memeProbability} 间隔=${config.minIntervalSeconds}s/每小时=${config.maxPerHour}/去重=${config.recentLimit ?? 8}`);
     if (config.debug) logger.info(`[debug] root=${root} 情绪=${[...pack.tags.keys()].join(',')}`);
   };
 
+  /** 已挂载的 hooks 实例；主插件 reload 会换新实例，需要据此重新挂载 */
+  let mountedHooks = null;
+
+  const unmount = () => {
+    for (const off of offs) {
+      try {
+        off();
+      } catch { /* 忽略 */ }
+    }
+    offs.length = 0;
+    mounted = false;
+    mountedHooks = null;
+  };
+
+  const attach = (hooks) => {
+    mounted = true;
+    mountedHooks = hooks;
+    mount(hooks);
+    return true;
+  };
+
   const tryMount = () => {
-    if (mounted) return true;
+    if (mounted) {
+      // 主插件 reload 会新建 AiHookRegistry，旧注册全部失效，这里检测并重挂
+      const current = findHooks();
+      if (current && current !== mountedHooks) {
+        logger.info('[meme] 检测到 qqgmAiHooks 已更换（主插件重载），重新挂载');
+        unmount();
+        return attach(current);
+      }
+      return true;
+    }
     const hooks = findHooks();
     if (!hooks || typeof hooks.registerPromptSection !== 'function') return false;
     if (typeof hooks.registerAfterReply !== 'function') {
       logger.warn('当前 qqgmAiHooks 不支持 registerAfterReply（需要主插件 >= 1.2.5），表情包插件不启用');
       return false;
     }
-    mount(hooks);
-    return true;
+    return attach(hooks);
   };
 
   if (!tryMount()) {
@@ -116,14 +162,20 @@ function apply(ctx, config) {
     });
   }
 
-  ctx.on('dispose', () => {
-    for (const off of offs) {
-      try {
-        off();
-      } catch { /* 忽略 */ }
+  // 兜底巡检：主插件 reload 不会通知子插件，定期确认实例没被换掉
+  const watchTimer = setInterval(() => {
+    if (!mounted) return;
+    try {
+      tryMount();
+    } catch (error) {
+      logger.warn(`[meme] 巡检失败：${String(error)}`);
     }
-    offs.length = 0;
-    mounted = false;
+  }, 5000);
+  if (watchTimer.unref) watchTimer.unref();
+
+  ctx.on('dispose', () => {
+    clearInterval(watchTimer);
+    unmount();
   });
 }
 

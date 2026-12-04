@@ -1,7 +1,7 @@
 {
   "name": "@nestim/koishi-plugin-qqgm-meme",
-  "version": "1.0.1",
-  "description": "Koishi 表情包插件（依附 @nestim/koishi-plugin-qq-group-manager）：AI 用 [表情: 情绪] 表达想发哪类图，按概率从本地图库抽一张补在文字后面。",
+  "version": "1.2.1",
+  "description": "Koishi 表情包插件（依附 @nestim/koishi-plugin-qq-group-manager）：按 catalog 编号/标签/gist 语义选图，支持候选、描述、复合三种模式；由模型输出 [表情: ...] 动作标记后补图。",
   "main": "index.js",
   "files": [
     "index.js",
@@ -30,8 +30,9 @@
     }
   },
   "koishi": {
-    "description": "表情包：AI 按情绪标签抽图，按概率补发",
-    "category": "manage"
+    "description": "表情包：编号目录 + 语义检索，三种选择模式；由模型动作标记后补图",
+    "category": "manage",
+    "webui": { "title": "表情包", "icon": "meme", "order": 20 }
   },
   "scripts": {
     "test": "node --test \"test/*.test.mjs\""

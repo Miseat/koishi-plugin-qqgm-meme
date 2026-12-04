@@ -107,7 +107,8 @@ test('注册表情包提示词、过滤器与 afterReply', async () => {
   const sections = await registry.collectSections({});
   assert.equal(sections.length, 1);
   assert.match(sections[0], /【表情包能力】/);
-  assert.match(sections[0], /happy/);
+  assert.match(sections[0], /【选择方式：复合】/);
+  assert.match(sections[0], /\[表情: M0042\]/);
 });
 
 test('dispose 后注销全部钩子', async () => {

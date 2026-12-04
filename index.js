@@ -28,6 +28,16 @@ const Config = Schema.object({
     .description('表情包根目录（相对 Koishi baseDir）；每个子目录是一个图库，含 memes.json 与图片。'),
   memeProbability: Schema.number().min(0).max(1).step(0.01).default(0.3)
     .description('文字回复后追加表情包的概率（0~1，完全随机）。'),
+  selectionMode: Schema.union([
+    Schema.const('hybrid').description('复合：优先从候选选编号，描述兜底'),
+    Schema.const('candidates').description('候选：只从 Top3 候选里选编号'),
+    Schema.const('description').description('描述：不提供候选，AI 写两个标签+一句短句'),
+  ]).default('hybrid')
+    .description('表情选择模式（复合/候选/描述，类似迪迦的三种形态）。'),
+  candidateCount: Schema.natural().min(1).max(5).default(3)
+    .description('候选模式下给模型看几张候选（默认 3）。'),
+  minScore: Schema.number().min(0).max(10).step(0.1).default(1.2)
+    .description('描述兜底的最低匹配分；低于这个分宁可不发。'),
   allowDirect: Schema.boolean().default(true)
     .description('私聊是否允许发表情包。'),
   allowedGroups: Schema.array(String).role('table').default([])
@@ -85,17 +95,18 @@ function apply(ctx, config) {
 
   const mount = (hooks) => {
     mounted = true;
-    const prompt = buildPrompt(pack);
     const { filter, afterReply } = createFilter(pack, config, logger);
 
-    offs.push(hooks.registerPromptSection(() => prompt));
+    offs.push(hooks.registerPromptSection((hookCtx) => buildPrompt(pack, config, hookCtx)));
     offs.push(hooks.registerOutputFilter(filter));
     offs.push(hooks.registerAfterReply(afterReply));
 
+    for (const warning of (pack.catalog && pack.catalog.warnings) || []) logger.warn(`[catalog] ${warning}`);
     const total = pack.memes.length;
     const packs = pack.packs.map((item) => `${item.name}(${item.count})`).join('、');
     logger.info(`已加载表情包 ${pack.packs.length} 个图库 / ${total} 张：${packs}`);
-    logger.info(`[meme] 追加概率=${config.memeProbability}，间隔=${config.minIntervalSeconds}s，每小时上限=${config.maxPerHour}，去重窗口=${config.recentLimit ?? 8}`);
+    logger.info(`[meme] 目录 ${pack.catalog && pack.catalog.file ? `${pack.catalog.count} 条` : '未启用（退回标签模式）'}`);
+    logger.info(`[meme] 模式=${config.selectionMode || 'hybrid'} 候选=${config.candidateCount || 3} 追加概率=${config.memeProbability} 间隔=${config.minIntervalSeconds}s/每小时=${config.maxPerHour}/去重=${config.recentLimit ?? 8}`);
     if (config.debug) logger.info(`[debug] root=${root} 情绪=${[...pack.tags.keys()].join(',')}`);
   };
 
